@@ -4,40 +4,62 @@ IP Scanner GUI - A modern, user-friendly network scanner with PyQt6
 """
 
 import sys
+import socket
 import subprocess
 import ipaddress
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import List, Tuple
+from typing import List, Tuple, Dict
 from dataclasses import dataclass
 
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QLineEdit, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem,
-    QProgressBar, QMessageBox, QHeaderView, QComboBox
+    QProgressBar, QMessageBox, QHeaderView, QCheckBox
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QObject
 from PyQt6.QtGui import QFont, QColor, QIcon
+
+
+# Common ports to scan
+COMMON_PORTS = {
+    'HTTP': 80,
+    'HTTPS': 443,
+    'SSH': 22,
+    'Telnet': 23,
+    'SMTP': 25,
+    'DNS': 53,
+    'FTP': 21,
+    'POP3': 110,
+    'IMAP': 143,
+    'MySQL': 3306,
+    'RDP': 3389,
+    'PostgreSQL': 5432,
+    'MongoDB': 27017,
+    'Redis': 6379,
+}
 
 
 @dataclass
 class ScanResult:
     ip: str
     is_online: bool
+    ports: Dict[str, bool] = None
 
 
 class ScanWorker(QObject):
     """Worker thread for performing network scans without blocking the UI"""
     
     progress_updated = pyqtSignal(int)
-    host_found = pyqtSignal(str, bool)
+    host_found = pyqtSignal(str, bool, dict)  # ip, is_online, ports_dict
     scan_finished = pyqtSignal()
     error_occurred = pyqtSignal(str)
     
-    def __init__(self, network: str, timeout: int = 2, max_workers: int = 50):
+    def __init__(self, network: str, timeout: int = 2, max_workers: int = 50, scan_ports: bool = False):
         super().__init__()
         self.network = network
         self.timeout = timeout
         self.max_workers = max_workers
+        self.scan_ports = scan_ports
         self.is_cancelled = False
     
     def ping_host(self, ip: str) -> Tuple[str, bool]:
@@ -56,6 +78,25 @@ class ScanWorker(QObject):
             return ip, result.returncode == 0
         except (subprocess.TimeoutExpired, Exception):
             return ip, False
+    
+    def scan_ports_on_host(self, ip: str) -> Dict[str, bool]:
+        """Scan common ports on a host"""
+        open_ports = {}
+        
+        for port_name, port_num in COMMON_PORTS.items():
+            if self.is_cancelled:
+                break
+                
+            try:
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                sock.settimeout(self.timeout / 2)
+                result = sock.connect_ex((ip, port_num))
+                sock.close()
+                open_ports[port_name] = (result == 0)
+            except Exception:
+                open_ports[port_name] = False
+        
+        return open_ports
     
     def run(self):
         """Execute the network scan"""
@@ -77,9 +118,13 @@ class ScanWorker(QObject):
                     ip, is_online = future.result()
                     completed += 1
                     
+                    ports_dict = {}
+                    if is_online and self.scan_ports:
+                        ports_dict = self.scan_ports_on_host(ip)
+                    
                     progress = int((completed / total_hosts) * 100)
                     self.progress_updated.emit(progress)
-                    self.host_found.emit(ip, is_online)
+                    self.host_found.emit(ip, is_online, ports_dict)
             
             self.scan_finished.emit()
         except ValueError as e:
@@ -102,12 +147,143 @@ class IPScannerGUI(QMainWindow):
         self.scan_thread = None
         self.scan_worker = None
         self.online_hosts = []
+        self.apply_dark_theme()
         self.init_ui()
+    
+    def apply_dark_theme(self):
+        """Apply dark mode stylesheet"""
+        dark_stylesheet = """
+        QMainWindow {
+            background-color: #1e1e1e;
+        }
+        QWidget {
+            background-color: #1e1e1e;
+            color: #ffffff;
+        }
+        QLabel {
+            color: #ffffff;
+        }
+        QLineEdit {
+            background-color: #2d2d2d;
+            color: #ffffff;
+            border: 1px solid #3d3d3d;
+            border-radius: 4px;
+            padding: 5px;
+            font-size: 11px;
+        }
+        QLineEdit:focus {
+            border: 1px solid #4CAF50;
+        }
+        QSpinBox {
+            background-color: #2d2d2d;
+            color: #ffffff;
+            border: 1px solid #3d3d3d;
+            border-radius: 4px;
+            padding: 3px;
+            font-size: 11px;
+        }
+        QSpinBox:focus {
+            border: 1px solid #4CAF50;
+        }
+        QCheckBox {
+            color: #ffffff;
+        }
+        QCheckBox::indicator {
+            width: 16px;
+            height: 16px;
+            border: 1px solid #3d3d3d;
+            border-radius: 3px;
+            background-color: #2d2d2d;
+        }
+        QCheckBox::indicator:checked {
+            background-color: #4CAF50;
+            border: 1px solid #4CAF50;
+        }
+        QSpinBox::up-button, QSpinBox::down-button {
+            background-color: #3d3d3d;
+            border: none;
+        }
+        QPushButton {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-weight: bold;
+            font-size: 12px;
+            padding: 8px;
+        }
+        QPushButton:hover {
+            background-color: #45a049;
+        }
+        QPushButton:pressed {
+            background-color: #3d8b40;
+        }
+        QTableWidget {
+            background-color: #2d2d2d;
+            alternate-background-color: #252525;
+            color: #ffffff;
+            border: 1px solid #3d3d3d;
+            border-radius: 5px;
+            gridline-color: #3d3d3d;
+        }
+        QTableWidget::item {
+            padding: 5px;
+            border: none;
+        }
+        QTableWidget::item:selected {
+            background-color: #4CAF50;
+        }
+        QHeaderView::section {
+            background-color: #252525;
+            color: #ffffff;
+            padding: 5px;
+            border: none;
+            border-right: 1px solid #3d3d3d;
+            font-weight: bold;
+            font-size: 11px;
+        }
+        QProgressBar {
+            border: 1px solid #3d3d3d;
+            border-radius: 5px;
+            text-align: center;
+            color: #ffffff;
+            background-color: #2d2d2d;
+        }
+        QProgressBar::chunk {
+            background-color: #4CAF50;
+            border-radius: 4px;
+        }
+        QScrollBar:vertical {
+            background-color: #2d2d2d;
+            width: 12px;
+            border: none;
+        }
+        QScrollBar::handle:vertical {
+            background-color: #4d4d4d;
+            border-radius: 6px;
+        }
+        QScrollBar::handle:vertical:hover {
+            background-color: #5d5d5d;
+        }
+        QScrollBar:horizontal {
+            background-color: #2d2d2d;
+            height: 12px;
+            border: none;
+        }
+        QScrollBar::handle:horizontal {
+            background-color: #4d4d4d;
+            border-radius: 6px;
+        }
+        QScrollBar::handle:horizontal:hover {
+            background-color: #5d5d5d;
+        }
+        """
+        self.setStyleSheet(dark_stylesheet)
     
     def init_ui(self):
         """Initialize the user interface"""
-        self.setWindowTitle("IP Scanner")
-        self.setGeometry(100, 100, 1000, 700)
+        self.setWindowTitle("IP Scanner - Dark Mode")
+        self.setGeometry(100, 100, 1200, 750)
         
         # Main widget and layout
         main_widget = QWidget()
@@ -152,25 +328,14 @@ class IPScannerGUI(QMainWindow):
         self.workers_spin.setMaximumWidth(80)
         input_layout.addWidget(self.workers_spin)
         
+        # Port scanning checkbox
+        self.scan_ports_checkbox = QCheckBox("Scan Ports")
+        self.scan_ports_checkbox.setChecked(False)
+        input_layout.addWidget(self.scan_ports_checkbox)
+        
         # Scan button
         self.scan_button = QPushButton("Start Scan")
         self.scan_button.setMinimumHeight(35)
-        self.scan_button.setStyleSheet("""
-            QPushButton {
-                background-color: #4CAF50;
-                color: white;
-                border: none;
-                border-radius: 5px;
-                font-weight: bold;
-                font-size: 12px;
-            }
-            QPushButton:hover {
-                background-color: #45a049;
-            }
-            QPushButton:pressed {
-                background-color: #3d8b40;
-            }
-        """)
         self.scan_button.clicked.connect(self.start_scan)
         input_layout.addWidget(self.scan_button)
         
@@ -179,21 +344,11 @@ class IPScannerGUI(QMainWindow):
         # Progress bar
         self.progress_bar = QProgressBar()
         self.progress_bar.setMinimumHeight(25)
-        self.progress_bar.setStyleSheet("""
-            QProgressBar {
-                border: 2px solid #ddd;
-                border-radius: 5px;
-                text-align: center;
-            }
-            QProgressBar::chunk {
-                background-color: #4CAF50;
-            }
-        """)
         layout.addWidget(self.progress_bar)
         
         # Status label
         self.status_label = QLabel("Ready")
-        self.status_label.setStyleSheet("color: #666; font-size: 11px;")
+        self.status_label.setStyleSheet("color: #aaaaaa; font-size: 11px;")
         layout.addWidget(self.status_label)
         
         # Results table
@@ -205,30 +360,16 @@ class IPScannerGUI(QMainWindow):
         layout.addWidget(table_label)
         
         self.results_table = QTableWidget()
-        self.results_table.setColumnCount(2)
-        self.results_table.setHorizontalHeaderLabels(["IP Address", "Status"])
+        self.results_table.setColumnCount(3)
+        self.results_table.setHorizontalHeaderLabels(["IP Address", "Status", "Open Ports"])
         self.results_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.results_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        self.results_table.setStyleSheet("""
-            QTableWidget {
-                border: 1px solid #ddd;
-                border-radius: 5px;
-            }
-            QTableWidget::item {
-                padding: 5px;
-            }
-            QHeaderView::section {
-                background-color: #f5f5f5;
-                padding: 5px;
-                border: none;
-                font-weight: bold;
-            }
-        """)
+        self.results_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self.results_table)
         
         # Summary label
         self.summary_label = QLabel("0 hosts online out of 0 scanned")
-        self.summary_label.setStyleSheet("color: #666; font-size: 11px; margin-top: 10px;")
+        self.summary_label.setStyleSheet("color: #aaaaaa; font-size: 11px; margin-top: 10px;")
         layout.addWidget(self.summary_label)
     
     def start_scan(self):
@@ -256,12 +397,14 @@ class IPScannerGUI(QMainWindow):
         self.network_input.setEnabled(False)
         self.timeout_spin.setEnabled(False)
         self.workers_spin.setEnabled(False)
+        self.scan_ports_checkbox.setEnabled(False)
         
         # Create worker thread
         self.scan_worker = ScanWorker(
             network,
             timeout=self.timeout_spin.value(),
-            max_workers=self.workers_spin.value()
+            max_workers=self.workers_spin.value(),
+            scan_ports=self.scan_ports_checkbox.isChecked()
         )
         
         self.scan_thread = QThread()
@@ -291,7 +434,7 @@ class IPScannerGUI(QMainWindow):
         """Update progress bar"""
         self.progress_bar.setValue(value)
     
-    def on_host_found(self, ip: str, is_online: bool):
+    def on_host_found(self, ip: str, is_online: bool, ports_dict: dict):
         """Handle a host scan result"""
         row = self.results_table.rowCount()
         self.results_table.insertRow(row)
@@ -305,13 +448,28 @@ class IPScannerGUI(QMainWindow):
         status_item = QTableWidgetItem("✓ Online" if is_online else "✗ Offline")
         status_item.setFlags(status_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         
+        # Ports
+        ports_text = ""
+        if is_online and ports_dict:
+            open_ports = [name for name, is_open in ports_dict.items() if is_open]
+            if open_ports:
+                ports_text = ", ".join(open_ports)
+            else:
+                ports_text = "(no common ports open)"
+        
+        ports_item = QTableWidgetItem(ports_text)
+        ports_item.setFlags(ports_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        
         if is_online:
             status_item.setForeground(QColor("#4CAF50"))
+            ports_item.setForeground(QColor("#66BB6A"))
             self.online_hosts.append(ip)
         else:
             status_item.setForeground(QColor("#999"))
+            ports_item.setForeground(QColor("#999"))
         
         self.results_table.setItem(row, 1, status_item)
+        self.results_table.setItem(row, 2, ports_item)
     
     def on_scan_finished(self):
         """Handle scan completion"""
@@ -322,6 +480,7 @@ class IPScannerGUI(QMainWindow):
         self.network_input.setEnabled(True)
         self.timeout_spin.setEnabled(True)
         self.workers_spin.setEnabled(True)
+        self.scan_ports_checkbox.setEnabled(True)
         
         self.scan_button.setText("Start Scan")
         self.scan_button.clicked.disconnect()
