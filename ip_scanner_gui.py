@@ -20,7 +20,6 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal, QObject
 from PyQt6.QtGui import QFont, QColor, QIcon
 
 
-# Common ports to scan
 COMMON_PORTS = {
     'HTTP': 80,
     'HTTPS': 443,
@@ -50,7 +49,7 @@ class ScanWorker(QObject):
     """Worker thread for performing network scans without blocking the UI"""
     
     progress_updated = pyqtSignal(int)
-    host_found = pyqtSignal(str, bool, dict)  # ip, is_online, ports_dict
+    host_found = pyqtSignal(str, bool, dict) 
     scan_finished = pyqtSignal()
     error_occurred = pyqtSignal(str)
     

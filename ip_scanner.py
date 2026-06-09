@@ -23,7 +23,6 @@ def ping_host(ip: str, timeout: int = 2) -> Tuple[str, bool]:
         Tuple of (ip_address, is_online)
     """
     try:
-        # Use -n on Windows, -c on Unix
         param = '-n' if sys.platform == 'win32' else '-c'
         result = subprocess.run(
             ['ping', param, '1', '-w' if sys.platform == 'win32' else '-W', str(timeout * 1000), ip],
