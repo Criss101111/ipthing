@@ -1,53 +1,6 @@
-# IP Scanner - GUI & CLI
-
-A professional network IP scanner with both a beautiful graphical interface and command-line tool.
-
-## Features
-
-### GUI Version (`ip_scanner_gui.py`)
-- **Modern PyQt6 Interface** - Clean dark mode design, easy on the eyes
-- **Real-time Progress** - Visual progress bar updates as scan progresses
-- **Results Table** - Color-coded display (green for online, gray for offline)
-- **Port Scanning** - Optionally scan 14 common ports on online hosts:
-  - Web Services: HTTP (80), HTTPS (443)
-  - Remote Access: SSH (22), Telnet (23), RDP (3389)
-  - Email: SMTP (25), POP3 (110), IMAP (143)
-  - Databases: MySQL (3306), PostgreSQL (5432), MongoDB (27017)
-  - Other: DNS (53), FTP (21), Redis (6379)
-- **Configurable Settings**:
-  - Network CIDR address (e.g., 192.168.1.0/24)
-  - Ping timeout (1-10 seconds)
-  - Concurrent workers (1-500)
-  - Toggle port scanning on/off
-- **Live Results** - Hosts and their open ports appear as they're discovered
-- **Status Updates** - Real-time scan status and summary statistics
-- **Non-blocking UI** - Scan runs in background thread
-- **Cancel Support** - Stop scan at any time
-
-### CLI Version (`ip_scanner.py`)
-- Command-line interface for automation and scripting
-- Concurrent network scanning with configurable workers
-- CIDR notation support for flexible network ranges
-
-## Installation
-
-1. **Install Python 3.8+**
-
-2. **Install dependencies**:
-```bash
-pip install -r requirements.txt
-```
-
-## Usage
-
-### GUI Application
-
-Run the graphical interface:
-```bash
-python ip_scanner_gui.py
-```
-
-Then:
+# IP Scanner 
+un ip scanner facut in python
+## Features:
 1. Enter a network in CIDR notation (default: `192.168.1.0/24`)
 2. Adjust timeout and worker settings if needed
 3. Check "Scan Ports" if you want to scan for open ports on online hosts
@@ -105,7 +58,3 @@ When "Scan Ports" is enabled:
 - **Slow networks**: Increase timeout value (default 2 seconds)
 - **Fast networks**: Decrease timeout to 1 second for quicker results
 - **Port scanning**: Disable if scanning large networks to speed up discovery
-
-## License
-
-MIT
